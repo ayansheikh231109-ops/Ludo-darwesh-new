@@ -1,0 +1,28 @@
+{
+  "name": "ludo-darwesh",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "build:web": "node scripts/copy-socket-client.js",
+    "set:server": "node scripts/set-server-url.js",
+    "android:add": "npx cap add android",
+    "android:sync": "npm run build:web && npx cap sync android",
+    "android:debug": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "prestart": "npm run build:web"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/cli": "^9.0.0",
+    "@capacitor/core": "^9.0.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

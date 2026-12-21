@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#152a5c"><meta name="mobile-web-app-capable" content="yes"><title>Ludo Darwesh</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><script src="config.js"></script><script src="socket.io.js"></script>
+<style>
+body{margin:0 auto;max-width:480px;padding:12px;background:#152a5c;color:#fff;font:16px system-ui;text-align:center}
+h1{font:700 30px Georgia,serif;color:#ffd45c;margin:6px}
+input,select,button{font:inherit;padding:10px;margin:4px;border-radius:8px;border:0}
+button{background:#ffd45c;color:#152a5c;font-weight:700}button.on{outline:3px solid #fff}
+canvas{width:100%;background:#fff;border-radius:8px}[hidden]{display:none}
+</style></head><body>
+<h1>Ludo Darwesh</h1>
+<div id="lobby"><input id="name" placeholder="Your name" maxlength="14"><br>
+<select id="size"><option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option></select>
+<select id="mode"><option value="single">Single</option><option value="partner">Partnership</option></select>
+<button id="create">Create room</button><br><input id="code" placeholder="Room code" maxlength="6"><button id="join">Join room</button></div>
+<div id="room" hidden><p id="info"></p><p id="list"></p><button id="start">Start game</button>
+<canvas id="board" width="600" height="600" hidden></canvas><p id="status"></p><div id="controls"></div></div>
+<p id="msg" role="alert"></p>
+<script>
+const SERVER_URL=window.LUDO_SERVER_URL||location.origin;
+const $=i=>document.getElementById(i),io_=io(SERVER_URL),C=['#e83e8c','#1f9d55','#e6ac00','#1d6fe0'],N=['Pink','Green','Yellow','Blue'];
+let S,sel=0,end=0,key='',spots=[];
+const track=[];const line=(x,y,dx,dy,n)=>{for(let i=0;i<n;i++)track.push([x+dx*i,y+dy*i])};
+line(1,6,1,0,5);line(6,5,0,-1,6);line(7,0,1,0,1);line(8,0,0,1,6);line(9,6,1,0,6);line(14,7,0,1,1);line(14,8,-1,0,6);line(8,9,0,1,6);line(7,14,-1,0,1);line(6,14,0,-1,6);line(5,8,-1,0,6);line(0,7,0,-1,2);
+const lane=[[1,7,1,0],[7,1,0,1],[13,7,-1,0],[7,13,0,-1]],home=[[2.5,2.5],[11.5,2.5],[11.5,11.5],[2.5,11.5]],goal=[[6,7],[7,6],[8,7],[7,8]];
+function at(t,i){const c=t.color;
+  if(t.pos<0){const k=i%4;return [home[c][0]-1+(k%2)*2,home[c][1]-1+(k>>1)*2]}
+  if(t.pos<52)return track[(c*13+t.pos)%52];
+  if(t.pos<57){const l=lane[c],n=t.pos-52;return [l[0]+l[2]*n,l[1]+l[3]*n]}
+  return goal[c];}
+function draw(){
+  const x=$('board').getContext('2d'),u=40,box=(a,b,w,h,f)=>{x.fillStyle=f;x.fillRect(a*u,b*u,w*u,h*u);x.strokeStyle='#999';x.strokeRect(a*u,b*u,w*u,h*u)};
+  box(0,0,15,15,'#fff');
+  home.forEach((h,c)=>box(h[0]-2.5,h[1]-2.5,6,6,C[c]));
+  track.forEach(([a,b],i)=>{box(a,b,1,1,i%13==0?C[i/13]:'#fff');if(i%13==8){x.fillStyle='#777';x.font='28px serif';x.fillText('★',a*u+7,b*u+30)}});
+  lane.forEach((l,c)=>{for(let n=0;n<5;n++)box(l[0]+l[2]*n,l[1]+l[3]*n,1,1,C[c]);box(...goal[c],1,1,C[c])});
+  const seen={};spots=[];
+  S.game.tokens.forEach((t,i)=>{const [a,b]=at(t,i),k=a+','+b,n=seen[k]=(seen[k]??-1)+1,px=(a+.5)*u+n*7,py=(b+.5)*u-n*5;
+    const can=S.you===S.game.actor&&S.moves.some(m=>m.token===i&&m.die===sel);
+    x.beginPath();x.arc(px,py,14,0,7);x.fillStyle=C[t.color];x.fill();x.lineWidth=can?6:3;x.strokeStyle=can?'#000':'#fff';x.stroke();x.lineWidth=1;
+    spots.push({i,px,py,can})});
+}
+function button(text,fn,on){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(on)b.className='on';$('controls').append(b)}
+function render(){
+  const g=S.game;$('lobby').hidden=true;$('room').hidden=false;
+  $('info').textContent='Room '+S.code+', '+(S.mode==='partner'?'Partnership':'Single')+', '+S.size+' players';
+  $('list').textContent=S.players.map((p,i)=>{const cols=g?g.seats[i].colors:S.size===2?(S.mode==='partner'?[[0,2],[1,3]]:[[0],[2]])[i]:[i];return p.name+' ('+cols.map(c=>N[c]).join(' + ')+')'+(p.online?'':' offline')}).join(' · ');
+  $('start').hidden=!!g||!S.host||S.players.length<S.size;$('board').hidden=!g;$('controls').replaceChildren();
+  if(!g){$('status').textContent='Waiting for players and the host';return}
+  if(!S.moves.some(m=>m.die===sel))sel=S.moves[0]?.die??0;
+  draw();
+  if(g.phase==='over')return;
+  if(S.you===(g.phase==='move'?g.actor:g.turn)){
+    if(g.phase==='roll')button('Roll dice',()=>io_.emit('roll'));
+    if(g.phase==='move')g.dice.forEach((d,i)=>button('Die '+d,()=>{sel=i;render()},i===sel));
+    if(g.phase==='give')g.seats.forEach((s,i)=>{if(!s.out&&g.tokens.some(t=>t.seat===i&&t.pos<57))button('Give '+g.dice[0]+' to '+S.players[i].name,()=>io_.emit('give',{seat:i}))});
+  }
+}
+setInterval(()=>{const g=S?.game;if(!g)return;
+  if(g.phase==='over'){$('status').textContent='Winner: '+S.players.filter((p,i)=>g.seats[i].team===g.winner).map(p=>p.name).join(' and ');return}
+  $('status').textContent=g.log+'. '+S.players[g.phase==='move'?g.actor:g.turn].name+' to '+g.phase+(g.dice.length?' ['+g.dice.join(', ')+']':'')+', '+Math.max(0,Math.ceil((end-Date.now())/1000))+'s'},200);
+$('board').onclick=e=>{const r=$('board').getBoundingClientRect(),k=600/r.width,a=(e.clientX-r.left)*k,b=(e.clientY-r.top)*k;
+  const hit=spots.filter(s=>s.can).find(s=>Math.hypot(s.px-a,s.py-b)<28);if(hit)io_.emit('move',{die:sel,token:hit.i})};
+const load=()=>{try{return JSON.parse(sessionStorage.getItem('ld'))}catch{return null}};
+io_.on('connect',()=>{const v=load();if(v)io_.emit('join',v)});
+io_.on('session',v=>{try{sessionStorage.setItem('ld',JSON.stringify(v))}catch{}});
+io_.on('disconnect',()=>{$('msg').textContent='Connection lost. Reconnecting…';});
+io_.on('connect',()=>{$('msg').textContent='Connected';});
+io_.on('state',s=>{S=s;end=Date.now()+s.left;$('msg').textContent='';render()});
+io_.on('problem',m=>{$('msg').textContent=m;if(m==='Room not found')try{sessionStorage.removeItem('ld')}catch{}});
+$('create').onclick=()=>io_.emit('create',{name:$('name').value,size:$('size').value,mode:$('mode').value});
+$('join').onclick=()=>io_.emit('join',{name:$('name').value,code:$('code').value.trim()});
+$('start').onclick=()=>io_.emit('start');
+</script>
+</body></html>

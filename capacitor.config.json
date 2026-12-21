@@ -1,0 +1,9 @@
+{
+  "appId": "com.ludodarwesh.app",
+  "appName": "Ludo Darwesh",
+  "webDir": "public",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
